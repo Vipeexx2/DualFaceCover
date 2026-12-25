@@ -813,6 +813,24 @@ public sealed class CustomItemSkinVariantPatch : ModulePatch
         return AccessTools.Method(typeof(CustomItemSkin), nameof(CustomItemSkin.SetIsCustom));
     }
 
+    /// <summary>
+    /// Removed gear can still be told about slot changes. The game doesn't check whether its renderer still exists and
+    /// throws, which fills the console with errors, so skip those.
+    /// </summary>
+    [PatchPrefix]
+    private static bool Prefix(CustomItemSkin __instance)
+    {
+        try
+        {
+            return __instance.SkinnedMeshRenderer != null;
+        }
+        catch
+        {
+            // Can't tell, so let the game handle it as usual.
+            return true;
+        }
+    }
+
     [PatchPostfix]
     private static void Postfix(CustomItemSkin __instance)
     {
