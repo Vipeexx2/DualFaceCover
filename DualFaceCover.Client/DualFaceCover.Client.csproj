@@ -9,7 +9,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>DualFaceCover.Client</AssemblyName>
     <RootNamespace>DualFaceCover.Client</RootNamespace>
-    <Version>1.1.1</Version>
+    <Version>1.1.0</Version>
     <PathMap>$(MSBuildProjectDirectory)=/DualFaceCover.Client</PathMap>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <OutputPath>bin\$(Configuration)\</OutputPath>
