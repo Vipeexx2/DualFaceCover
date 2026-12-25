@@ -28,7 +28,7 @@ Updating replaces `config.json`, so back it up first if you changed it.
 
 Restart the server and the game after changing it.
 
-**Visuals:** `BepInEx/config/com.custom.dualfacecover.cfg` is created the first time the game starts. It holds the slot label and gap, and `Fix Clipping`.
+**Visuals:** `BepInEx/config/com.vipeexx2.dualfacecover.cfg` is created the first time the game starts. It holds the slot label and gap, and `Fix Clipping`.
 
 ## Known limits
 

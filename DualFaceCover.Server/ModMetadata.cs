@@ -6,9 +6,9 @@ namespace DualFaceCover.Server;
 
 public sealed record ModMetadata : IModMetadata
 {
-    public string ModGuid { get; init; } = "com.custom.dualfacecover";
+    public string ModGuid { get; init; } = "com.vipeexx2.dualfacecover";
     public string Name { get; init; } = "DualFaceCover";
-    public string Author { get; init; } = "Vipe_Exx2";
+    public string Author { get; init; } = "Vipeexx2";
     public List<string>? Contributors { get; init; } = null;
     public Version Version { get; init; } = new("1.0.0");
     public Range SptVersion { get; init; } = new("~5.0.0");
