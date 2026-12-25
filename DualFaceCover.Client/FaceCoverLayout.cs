@@ -1,3 +1,4 @@
+using EFT.UI;
 using EFT.UI.DragAndDrop;
 using UnityEngine;
 using UnityEngine.UI;
@@ -54,34 +55,34 @@ internal static class FaceCoverLayout
         }
     }
 
-    // EquipmentTab pointer -> its pair of slots.
-    private static readonly Dictionary<IntPtr, SplitPair> Pairs = new();
+    // EquipmentTab -> its pair of slots.
+    private static readonly Dictionary<EquipmentTab, SplitPair> Pairs = new();
 
-    // SlotView pointer (either half) -> its pair. SlotView.Show runs for every slot in the game, so this must be cheap.
-    private static readonly Dictionary<IntPtr, SplitPair> PairsBySlot = new();
+    // SlotView (either half) -> its pair. SlotView.Show runs for every slot in the game, so this must be cheap.
+    private static readonly Dictionary<SlotView, SplitPair> PairsBySlot = new();
 
     /// <summary>Value the game last passed for the first slot, so the second one behaves identically.</summary>
     public static bool Slot1HeaderClickable { get; private set; }
 
-    public static SlotView? GetSecondSlot(IntPtr tabPtr)
+    public static SlotView? GetSecondSlot(EquipmentTab tab)
     {
-        if (Pairs.TryGetValue(tabPtr, out var pair))
+        if (Pairs.TryGetValue(tab, out var pair))
         {
             if (pair.Slot1 != null && pair.Slot2 != null)
             {
                 return pair.Slot2;
             }
 
-            Forget(tabPtr, pair);
+            Forget(tab, pair);
         }
 
         return null;
     }
 
-    public static SlotView? EnsureSplit(IntPtr tabPtr, SlotView slot1)
+    public static SlotView? EnsureSplit(EquipmentTab tab, SlotView slot1)
     {
-        var known = GetSecondSlot(tabPtr);
-        if (known != null && Pairs[tabPtr].Slot1.Pointer == slot1.Pointer)
+        var known = GetSecondSlot(tab);
+        if (known != null && Pairs[tab].Slot1 == slot1)
         {
             return known;
         }
@@ -101,7 +102,7 @@ internal static class FaceCoverLayout
             var foundView = found != null ? found.GetComponent<SlotView>() : null;
             if (foundView != null)
             {
-                return Register(tabPtr, slot1, foundView, parent.Cast<RectTransform>(), MeasureHeader(slot1, rect1));
+                return Register(tab, slot1, foundView, (RectTransform)parent, MeasureHeader(slot1, rect1));
             }
         }
 
@@ -138,12 +139,12 @@ internal static class FaceCoverLayout
             $"Split face cover slot: box={rect1.sizeDelta}, container={container.sizeDelta} at " +
             $"{container.anchoredPosition}, header={headerHeight:F1}");
 
-        return Register(tabPtr, slot1, slot2, container, headerHeight);
+        return Register(tab, slot1, slot2, container, headerHeight);
     }
 
-    public static void SetSecondSlotAvailable(IntPtr tabPtr, bool available)
+    public static void SetSecondSlotAvailable(EquipmentTab tab, bool available)
     {
-        if (Pairs.TryGetValue(tabPtr, out var pair))
+        if (Pairs.TryGetValue(tab, out var pair))
         {
             pair.Slot2Unavailable = !available;
             pair.Slot2.gameObject.SetActive(available);
@@ -197,12 +198,12 @@ internal static class FaceCoverLayout
     /// <summary>Called after the game has (re)shown a slot, because Show() resets header and back image.</summary>
     public static void OnSlotShown(SlotView view, bool canClickOnHeader)
     {
-        if (!PairsBySlot.TryGetValue(view.Pointer, out var pair) || pair.Slot1 == null || pair.Slot2 == null)
+        if (!PairsBySlot.TryGetValue(view, out var pair) || pair.Slot1 == null || pair.Slot2 == null)
         {
             return;
         }
 
-        if (pair.Slot1.Pointer == view.Pointer)
+        if (pair.Slot1 == view)
         {
             Slot1HeaderClickable = canClickOnHeader;
             ApplyLayout(pair);
@@ -214,41 +215,41 @@ internal static class FaceCoverLayout
         }
     }
 
-    private static void Forget(IntPtr tabPtr, SplitPair pair)
+    private static void Forget(EquipmentTab tab, SplitPair pair)
     {
-        Pairs.Remove(tabPtr);
+        Pairs.Remove(tab);
         RemoveSlot(pair.Slot1);
         RemoveSlot(pair.Slot2);
 
         void RemoveSlot(SlotView slot)
         {
             // A reused pointer may already belong to a newer pair.
-            if (PairsBySlot.TryGetValue(slot.Pointer, out var current) && ReferenceEquals(current, pair))
+            if (PairsBySlot.TryGetValue(slot, out var current) && ReferenceEquals(current, pair))
             {
-                PairsBySlot.Remove(slot.Pointer);
+                PairsBySlot.Remove(slot);
             }
         }
     }
 
     private static void ForgetDestroyed()
     {
-        foreach (var (tabPtr, pair) in Pairs.ToArray())
+        foreach (var (tab, pair) in Pairs.ToArray())
         {
             if (pair.Slot1 == null || pair.Slot2 == null)
             {
-                Forget(tabPtr, pair);
+                Forget(tab, pair);
             }
         }
     }
 
     private static SlotView Register(
-        IntPtr tabPtr, SlotView slot1, SlotView slot2, RectTransform container, float headerHeight)
+        EquipmentTab tab, SlotView slot1, SlotView slot2, RectTransform container, float headerHeight)
     {
         var pair = new SplitPair { Slot1 = slot1, Slot2 = slot2, Container = container, HeaderHeight = headerHeight };
         ForgetDestroyed();
-        Pairs[tabPtr] = pair;
-        PairsBySlot[slot1.Pointer] = pair;
-        PairsBySlot[slot2.Pointer] = pair;
+        Pairs[tab] = pair;
+        PairsBySlot[slot1] = pair;
+        PairsBySlot[slot2] = pair;
         ApplyLayout(pair);
         return slot2;
     }
@@ -274,7 +275,7 @@ internal static class FaceCoverLayout
         var gap = Mathf.Clamp(Plugin.SlotGap.Value, 0f, 16f);
         bool moved;
 
-        if (parent == null || parent.Pointer == pair.Container.Pointer)
+        if (parent == null || parent == pair.Container)
         {
             moved = pair.Foreign != null;
             if (moved)
@@ -333,7 +334,7 @@ internal static class FaceCoverLayout
         var changed = !untouched || !current.IsCloseTo(Bounds.Of(rect1));
         pair.Foreign = new ForeignPlacement(box, Bounds.Of(rect1));
 
-        if (rect2.parent == null || rect2.parent.Pointer != parent.Pointer)
+        if (rect2.parent == null || rect2.parent != parent)
         {
             rect2.SetParent(parent, false);
             changed = true;

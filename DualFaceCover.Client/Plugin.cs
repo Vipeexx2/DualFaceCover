@@ -1,15 +1,14 @@
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
-using BepInEx.Unity.IL2CPP;
 using UnityEngine;
 
 namespace DualFaceCover.Client;
 
 [BepInPlugin("com.vipeexx2.dualfacecover", "Vipeexx2-DualFaceCover", "1.1.0")]
-[BepInDependency("com.sptushonka.core", "5.0.0")]
+[BepInDependency("com.SPT.core", "4.1.0")]
 [BepInDependency(LiveGearPreviewSupport.PluginGuid, BepInDependency.DependencyFlags.SoftDependency)]
-public sealed class Plugin : BasePlugin
+public sealed class Plugin : BaseUnityPlugin
 {
     public const string FaceCover2SlotId = "FaceCover2";
 
@@ -23,9 +22,9 @@ public sealed class Plugin : BasePlugin
 
     internal static ConfigEntry<bool> FixClipping { get; private set; } = null!;
 
-    public override void Load()
+    private void Awake()
     {
-        LogSource = Log;
+        LogSource = Logger;
 
         Slot2Label = Config.Bind("UI", "Second Slot Label", "", "Header text of the lower slot. Empty = same text as the upper slot.");
         SlotGap = Config.Bind("UI", "Slot Gap", 4f, "Vertical gap between the two face cover slots (0-16).");
@@ -38,7 +37,7 @@ public sealed class Plugin : BasePlugin
         try
         {
             new InventoryEquipmentCtorPatch().Enable();
-            new EquipmentTabCreateSlotViewsPatch().Enable();
+            new EquipmentTabAwakePatch().Enable();
             new EquipmentTabShowPatch().Enable();
             new EquipmentTabHidePatch().Enable();
             new SlotViewShowPatch().Enable();
@@ -46,7 +45,6 @@ public sealed class Plugin : BasePlugin
             new SlotBlockerCtorPatch().Enable();
             new PlayerBodyInitPatch().Enable();
             new PlayerBodySlotViewCreateAndParentPatch().Enable();
-            new UpdatePlayerRendersPatch().Enable();
             new PlayerBodyDisposePatch().Enable();
             new FindSlotToPickUpEquipmentPatch().Enable();
 
@@ -56,12 +54,12 @@ public sealed class Plugin : BasePlugin
             {
                 new CustomItemSkinVariantPatch().Enable();
                 new CustomItemVariantPatch().Enable();
-                ClippingFix.Start(AddComponent<ClippingFixRunner>());
+                ClippingFix.Start(gameObject.AddComponent<ClippingFixRunner>());
             }
 
             LiveGearPreviewSupport.Enable();
 
-            LogSource.LogInfo("DualFaceCover client plugin loaded successfully (SPT 5.0 / IL2CPP).");
+            LogSource.LogInfo("DualFaceCover client plugin loaded successfully (SPT 4.1).");
         }
         catch (Exception ex)
         {

@@ -1,8 +1,7 @@
 using System.Reflection;
 using EFT.InventoryLogic;
 using HarmonyLib;
-using Il2CppInterop.Runtime.InteropTypes.Arrays;
-using SPTushonka.Reflection.Patching;
+using SPT.Reflection.Patching;
 
 namespace DualFaceCover.Client;
 
@@ -15,11 +14,14 @@ internal static class SlotBlocking
 {
     private const string FaceCoverSlotId = nameof(EquipmentSlot.FaceCover);
 
+    private static readonly FieldInfo BlockedNames =
+        AccessTools.Field(typeof(SlotBlockerComponent), nameof(SlotBlockerComponent.ConflictingSlotNames));
+
     /// <summary>
     /// Call for every new InventoryEquipment. <paramref name="secondSlot"/> is null when the server part is missing;
     /// the name then points at the first slot, because the game throws on names it can't find.
     /// </summary>
-    public static void Register(Il2CppReferenceArray<Slot>? nativeSlots, Slot? secondSlot)
+    public static void Register(Slot[]? nativeSlots, Slot? secondSlot)
     {
         if (nativeSlots == null)
         {
@@ -65,14 +67,14 @@ internal static class SlotBlocking
             return;
         }
 
-        var extended = new Il2CppStringArray(names.Length + 1);
+        var extended = new string[names.Length + 1];
         for (var i = 0; i < names.Length; i++)
         {
             extended[i] = names[i];
         }
 
         extended[names.Length] = Plugin.FaceCover2SlotId;
-        blocker.ConflictingSlotNames = extended;
+        BlockedNames.SetValue(blocker, extended);
     }
 }
 

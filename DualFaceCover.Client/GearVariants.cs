@@ -2,7 +2,7 @@ using System.Reflection;
 using EFT;
 using EFT.InventoryLogic;
 using HarmonyLib;
-using SPTushonka.Reflection.Patching;
+using SPT.Reflection.Patching;
 
 namespace DualFaceCover.Client;
 

@@ -116,7 +116,7 @@ internal static class BundleMeshReader
             return c.Format switch
             {
                 0 => BitConverter.ToSingle(data, at),
-                1 => (float)BitConverter.ToHalf(data, at),
+                1 => HalfToSingle(BitConverter.ToUInt16(data, at)),
                 2 => data[at] / 255f,
                 3 => MathF.Max((sbyte)data[at] / 127f, -1f),
                 4 => BitConverter.ToUInt16(data, at) / 65535f,
@@ -203,6 +203,18 @@ internal static class BundleMeshReader
     }
 
     private static int Int(object value) => checked((int)(long)value);
+
+    private static float HalfToSingle(ushort half)
+    {
+        int exponent = half >> 10 & 31, fraction = half & 1023;
+        var value = exponent switch
+        {
+            0 => fraction * MathF.Pow(2f, -24f),
+            31 => fraction == 0 ? float.PositiveInfinity : float.NaN,
+            _ => (1f + fraction / 1024f) * MathF.Pow(2f, exponent - 15)
+        };
+        return (half & 0x8000) != 0 ? -value : value;
+    }
 
     // ---- Bundle container -------------------------------------------------------------------------------------
 

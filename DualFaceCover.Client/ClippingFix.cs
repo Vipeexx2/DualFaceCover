@@ -4,7 +4,7 @@ using EFT;
 using EFT.InventoryLogic;
 using EFT.Visual;
 using HarmonyLib;
-using SPTushonka.Reflection.Patching;
+using SPT.Reflection.Patching;
 using UnityEngine;
 using Num = System.Numerics;
 
@@ -23,10 +23,10 @@ internal static class ClippingFix
     private static readonly string[] IgnoredNames = ["mustache", "beard", "facecover_pipe", "shroud"];
 
     private static readonly Dictionary<(string Wrap, string Mask, string Eyewear), Combination> Combinations = new();
-    private static readonly Dictionary<IntPtr, Outfit> Outfits = new();
-    private static readonly Dictionary<IntPtr, IntPtr> BodyByView = new();
-    private static readonly Dictionary<IntPtr, Swap> SwapByRenderer = new();
-    private static readonly Dictionary<IntPtr, PlayerBody> Waiting = new();
+    private static readonly Dictionary<PlayerBody, Outfit> Outfits = new();
+    private static readonly Dictionary<PlayerBody.SlotView, PlayerBody> BodyByView = new();
+    private static readonly Dictionary<Component, Swap> SwapByRenderer = new();
+    private static readonly HashSet<PlayerBody> Waiting = [];
     private static ClippingFixRunner? _runner;
 
     public static void Start(ClippingFixRunner runner)
@@ -39,13 +39,13 @@ internal static class ClippingFix
     public static void OnModelCreated(PlayerBody.SlotView view)
     {
         var body = view._playerBody;
-        if (_runner == null || body == null || !PlayerBodyInitPatch.ExtraBodySlotViews.TryGetValue(body.Pointer, out var extra))
+        if (_runner == null || body == null || !PlayerBodyInitPatch.ExtraBodySlotViews.TryGetValue(body, out var extra))
         {
             return;
         }
 
         var regular = RegularView(body);
-        if ((regular != null && (view.Pointer == extra.Pointer || view.Pointer == regular.Pointer)) || view.Pointer == EyewearView(body)?.Pointer)
+        if ((regular != null && (view == extra || view == regular)) || view == EyewearView(body))
         {
             Refresh(body);
         }
@@ -54,16 +54,16 @@ internal static class ClippingFix
     /// <summary>Called before a slot's model goes back to the game's pool, which must get the original meshes.</summary>
     public static void OnModelRemoved(PlayerBody.SlotView view)
     {
-        if (!BodyByView.TryGetValue(view.Pointer, out var body))
+        if (!BodyByView.TryGetValue(view, out var body))
         {
             return;
         }
 
-        if (Outfits.TryGetValue(body, out var outfit) && outfit.EyewearView == view.Pointer)
+        if (Outfits.TryGetValue(body, out var outfit) && outfit.EyewearView == view)
         {
             // The masks don't depend on the goggles, so leave them as they are.
-            BodyByView.Remove(view.Pointer);
-            outfit.EyewearView = IntPtr.Zero;
+            BodyByView.Remove(view);
+            outfit.EyewearView = null;
             Undo(outfit.EyewearSwaps);
         }
         else
@@ -74,20 +74,20 @@ internal static class ClippingFix
 
     public static void OnBodyDisposed(PlayerBody body)
     {
-        Waiting.Remove(body.Pointer);
-        Restore(body.Pointer);
+        Waiting.Remove(body);
+        Restore(body);
     }
 
     /// <summary>The game just switched a model to its slimmer or normal version: use the fitted copy of that one.</summary>
     public static void OnVariantChanged(Component? renderer)
     {
-        if (SwapByRenderer.Count == 0 || renderer == null || !SwapByRenderer.TryGetValue(renderer.Pointer, out var swap))
+        if (SwapByRenderer.Count == 0 || renderer == null || !SwapByRenderer.TryGetValue(renderer, out var swap))
         {
             return;
         }
 
         var current = swap.Part.Mesh;
-        if (current != null && current.Pointer != swap.Fitted?.Pointer)
+        if (current != null && current != swap.Fitted)
         {
             swap.Original = current;
             swap.Fitted = swap.Combination.FittedMesh(MeshKey.Of(current));
@@ -101,15 +101,11 @@ internal static class ClippingFix
     /// <summary>Runs only while a combination is being worked out. Returns false when nothing is left to wait for.</summary>
     public static bool Tick()
     {
-        foreach (var body in Waiting.Values.ToArray())
+        foreach (var body in Waiting.ToArray())
         {
             if (body == null)
             {
-                foreach (var gone in Waiting.Where(w => w.Value == null).Select(w => w.Key).ToArray())
-                {
-                    Waiting.Remove(gone);
-                }
-
+                Waiting.Remove(body!);
                 continue;
             }
 
@@ -131,14 +127,13 @@ internal static class ClippingFix
 
     private static void Refresh(PlayerBody body)
     {
-        var pointer = body.Pointer;
-        if (Waiting.ContainsKey(pointer) && IsStillWorking(body))
+        if (Waiting.Contains(body) && IsStillWorking(body))
         {
             return;
         }
 
-        Waiting.Remove(pointer);
-        Restore(pointer);
+        Waiting.Remove(body);
+        Restore(body);
         if (!TryGetPair(body, out var wrap, out var mask, out var key))
         {
             return;
@@ -161,10 +156,10 @@ internal static class ClippingFix
             return;
         }
 
-        var outfit = new Outfit(wrap.Pointer, mask.Pointer);
-        Outfits[pointer] = outfit;
-        BodyByView[wrap.Pointer] = pointer;
-        BodyByView[mask.Pointer] = pointer;
+        var outfit = new Outfit(wrap, mask);
+        Outfits[body] = outfit;
+        BodyByView[wrap] = body;
+        BodyByView[mask] = body;
         Apply(pair, wrap, outfit.Swaps);
         Apply(pair, mask, outfit.Swaps);
 
@@ -188,8 +183,8 @@ internal static class ClippingFix
 
         if (IsReady(strap, body))
         {
-            outfit.EyewearView = eyewear.Pointer;
-            BodyByView[eyewear.Pointer] = pointer;
+            outfit.EyewearView = eyewear;
+            BodyByView[eyewear] = body;
             Apply(strap, eyewear, outfit.EyewearSwaps);
         }
     }
@@ -199,7 +194,7 @@ internal static class ClippingFix
     {
         if (!combination.Finished)
         {
-            Waiting[body.Pointer] = body;
+            Waiting.Add(body);
             _runner!.enabled = true;
             return false;
         }
@@ -220,7 +215,7 @@ internal static class ClippingFix
 
             var swap = new Swap(part, combination) { Original = original, Fitted = combination.FittedMesh(MeshKey.Of(original)) };
             swaps.Add(swap);
-            SwapByRenderer[part.Pointer] = swap;
+            SwapByRenderer[part.Source] = swap;
             if (swap.Fitted != null)
             {
                 part.Mesh = swap.Fitted;
@@ -244,7 +239,7 @@ internal static class ClippingFix
         return key.Eyewear != "" && Combinations.TryGetValue(key, out var strap) && !strap.Finished;
     }
 
-    private static void Restore(IntPtr body)
+    private static void Restore(PlayerBody body)
     {
         if (!Outfits.Remove(body, out var outfit))
         {
@@ -253,7 +248,11 @@ internal static class ClippingFix
 
         BodyByView.Remove(outfit.WrapView);
         BodyByView.Remove(outfit.MaskView);
-        BodyByView.Remove(outfit.EyewearView);
+        if (outfit.EyewearView != null)
+        {
+            BodyByView.Remove(outfit.EyewearView);
+        }
+
         Undo(outfit.Swaps);
         Undo(outfit.EyewearSwaps);
     }
@@ -262,8 +261,8 @@ internal static class ClippingFix
     {
         foreach (var swap in swaps)
         {
-            SwapByRenderer.Remove(swap.Part.Pointer);
-            if (swap.Fitted != null && swap.Part.Exists && swap.Part.Mesh?.Pointer == swap.Fitted.Pointer)
+            SwapByRenderer.Remove(swap.Part.Source);
+            if (swap.Fitted != null && swap.Part.Exists && swap.Part.Mesh == swap.Fitted)
             {
                 swap.Part.Mesh = swap.Original;
             }
@@ -277,7 +276,7 @@ internal static class ClippingFix
     {
         wrap = mask = null!;
         key = default;
-        if (!PlayerBodyInitPatch.ExtraBodySlotViews.TryGetValue(body.Pointer, out var second) || RegularView(body) is not { } first)
+        if (!PlayerBodyInitPatch.ExtraBodySlotViews.TryGetValue(body, out var second) || RegularView(body) is not { } first)
         {
             return false;
         }
@@ -311,11 +310,11 @@ internal static class ClippingFix
         return string.IsNullOrEmpty(path) || view.Model == null ? null : path;
     }
 
-    private sealed class Outfit(IntPtr wrapView, IntPtr maskView)
+    private sealed class Outfit(PlayerBody.SlotView wrapView, PlayerBody.SlotView maskView)
     {
-        public IntPtr WrapView { get; } = wrapView;
-        public IntPtr MaskView { get; } = maskView;
-        public IntPtr EyewearView { get; set; }
+        public PlayerBody.SlotView WrapView { get; } = wrapView;
+        public PlayerBody.SlotView MaskView { get; } = maskView;
+        public PlayerBody.SlotView? EyewearView { get; set; }
         public List<Swap> Swaps { get; } = [];
         public List<Swap> EyewearSwaps { get; } = [];
     }
@@ -347,7 +346,7 @@ internal static class ClippingFix
         public List<Mesh> Variants { get; } = [];
 
         public bool Exists => _skinned != null || _filter != null;
-        public IntPtr Pointer { get; private init; }
+        public Component Source { get; private init; } = null!;
         public Transform[] Bones => _skinned == null ? [] : _skinned.bones.ToArray();
         public Transform? Rigid => _filter == null ? null : _filter.transform;
 
@@ -383,14 +382,14 @@ internal static class ClippingFix
                     continue;
                 }
 
-                var lods = dress.TryCast<SkinDress>()?._lods;
+                var lods = (dress as SkinDress)?._lods;
                 if (lods != null)
                 {
                     foreach (var lod in lods)
                     {
                         if (lod != null)
                         {
-                            Add(parts, lod.SkinnedMeshRenderer, null, OtherVersions(() => lod.TryCast<CustomItemSkin>()?.Data));
+                            Add(parts, lod.SkinnedMeshRenderer, null, OtherVersions(() => (lod as CustomItemSkin)?.Data));
                         }
                     }
 
@@ -406,7 +405,7 @@ internal static class ClippingFix
                 {
                     if (renderer != null)
                     {
-                        var skinned = renderer.TryCast<SkinnedMeshRenderer>();
+                        var skinned = renderer as SkinnedMeshRenderer;
                         Add(parts, skinned, skinned == null ? renderer.GetComponent<MeshFilter>() : null, OtherVersions(() => renderer.GetComponent<CustomItem>()?._data));
                     }
                 }
@@ -418,12 +417,12 @@ internal static class ClippingFix
         private static void Add(List<Part> parts, SkinnedMeshRenderer? skinned, MeshFilter? filter, Mesh?[] otherVersions)
         {
             Component? source = skinned != null ? skinned : filter;
-            if (source == null || parts.Any(p => p.Pointer == source.Pointer))
+            if (source == null || parts.Any(p => p.Source == source))
             {
                 return;
             }
 
-            var part = new Part { _skinned = skinned, _filter = filter, Pointer = source.Pointer };
+            var part = new Part { _skinned = skinned, _filter = filter, Source = source };
             if (part.Mesh is { } current && current != null)
             {
                 part.Variants.Add(current);
@@ -431,7 +430,7 @@ internal static class ClippingFix
 
             foreach (var variant in otherVersions)
             {
-                if (variant != null && part.Variants.All(v => v.Pointer != variant.Pointer))
+                if (variant != null && part.Variants.All(v => v != variant))
                 {
                     part.Variants.Add(variant);
                 }
@@ -478,7 +477,7 @@ internal static class ClippingFix
             var wrapInfo = wrap.SelectMany(p => Describe(p, bones)).ToArray();
             var maskInfo = mask.SelectMany(p => Describe(p, bones)).ToArray();
             string wrapFile = FindBundle(key.Wrap), maskFile = FindBundle(key.Mask);
-            return new Combination { _key = key, _work = Task.Run(() => Work(wrapFile, maskFile, wrapInfo, maskInfo)) };
+            return new Combination { _key = key, _work = InBackground(() => Work(wrapFile, maskFile, wrapInfo, maskInfo)) };
         }
 
         public static Combination BeginStrap((string Wrap, string Mask, string Eyewear) key, Combination pair, List<Part> wrap, List<Part> eyewear)
@@ -487,7 +486,7 @@ internal static class ClippingFix
             var info = eyewear.SelectMany(p => Describe(p, bones)).ToArray();
             var file = FindBundle(key.Eyewear);
             var below = pair._work.Result;
-            return new Combination { _key = key, _work = Task.Run(() => WorkStrap(file, info, below)) };
+            return new Combination { _key = key, _work = InBackground(() => WorkStrap(file, info, below)) };
         }
 
         private static Transform[] WrapBones(List<Part> wrap)
@@ -541,12 +540,26 @@ internal static class ClippingFix
 
         private static string FindBundle(string path)
         {
-            if (SPTushonka.Custom.Utils.BundleManager.Bundles.TryGetValue(path, out var modded))
+            if (SPT.Custom.Utils.BundleManager.Bundles.TryGetValue(path, out var modded))
             {
-                return SPTushonka.Custom.Utils.BundleManager.GetBundleFilePath(modded);
+                return SPT.Custom.Utils.BundleManager.GetBundleFilePath(modded);
             }
 
             return Path.Combine(Application.streamingAssetsPath, "Windows", path);
+        }
+
+        /// <summary>On a thread of its own that always gives way to the game.</summary>
+        private static Task<FitResult> InBackground(Func<FitResult> work)
+        {
+            return Task.Factory.StartNew(
+                () =>
+                {
+                    Thread.CurrentThread.Priority = System.Threading.ThreadPriority.BelowNormal;
+                    return work();
+                },
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default);
         }
 
         // ---- Background thread: no game or Unity calls from here on -------------------------------------------
@@ -695,14 +708,14 @@ internal static class ClippingFix
             {
                 weights[i] = new BoneWeight
                 {
-                    m_Weight0 = source.BoneWeights![i * 4],
-                    m_Weight1 = source.BoneWeights[i * 4 + 1],
-                    m_Weight2 = source.BoneWeights[i * 4 + 2],
-                    m_Weight3 = source.BoneWeights[i * 4 + 3],
-                    m_BoneIndex0 = source.BoneIndices[i * 4],
-                    m_BoneIndex1 = source.BoneIndices[i * 4 + 1],
-                    m_BoneIndex2 = source.BoneIndices[i * 4 + 2],
-                    m_BoneIndex3 = source.BoneIndices[i * 4 + 3]
+                    weight0 = source.BoneWeights![i * 4],
+                    weight1 = source.BoneWeights[i * 4 + 1],
+                    weight2 = source.BoneWeights[i * 4 + 2],
+                    weight3 = source.BoneWeights[i * 4 + 3],
+                    boneIndex0 = source.BoneIndices[i * 4],
+                    boneIndex1 = source.BoneIndices[i * 4 + 1],
+                    boneIndex2 = source.BoneIndices[i * 4 + 2],
+                    boneIndex3 = source.BoneIndices[i * 4 + 3]
                 };
             }
 
@@ -748,7 +761,7 @@ internal static class ClippingFix
 }
 
 /// <summary>Picks up finished background work. Switched off whenever there is none.</summary>
-public sealed class ClippingFixRunner(IntPtr pointer) : MonoBehaviour(pointer)
+public sealed class ClippingFixRunner : MonoBehaviour
 {
     private void Update()
     {
@@ -794,7 +807,7 @@ public sealed class SlotViewDestroyModelPatch : ModulePatch
     {
         try
         {
-            if (__state && PlayerBodyInitPatch.ExtraBodySlotViewPtrs.Contains(__instance.Pointer))
+            if (__state && PlayerBodyInitPatch.ExtraBodySlotViewSet.Contains(__instance))
             {
                 GearVariants.Refresh(__instance._playerBody);
             }

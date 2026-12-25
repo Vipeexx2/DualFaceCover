@@ -1,6 +1,6 @@
 # DualFaceCover
 
-A mod for SPT 5.0 that adds a second FACE COVER slot, so you can wear a mask and a balaclava at the same time.
+A mod for SPT 4.1 that adds a second FACE COVER slot, so you can wear a mask and a balaclava at the same time.
 
 ## Features
 
@@ -39,11 +39,11 @@ Restart the server and the game after changing it.
 
 ## Building
 
-You need the .NET 10 SDK and an SPT 5.0 install that has been started at least once, because the client project references files BepInEx generates.
+You need the .NET 10 SDK and an SPT 4.1 install. The first build downloads BepInEx.AssemblyPublicizer from NuGet.
 
 ```powershell
-dotnet build DualFaceCover.Client -c Release -p:SptDir="C:\SPT"
-dotnet build DualFaceCover.Server -c Release -p:SptDir="C:\SPT"
+dotnet build DualFaceCover.Client -c Release -p:SptDir="C:\SPT 4.1.7"
+dotnet build DualFaceCover.Server -c Release -p:SptDir="C:\SPT 4.1.7"
 ```
 
 The DLLs end up in each project's `bin/Release` folder.

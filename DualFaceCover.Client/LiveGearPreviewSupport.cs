@@ -1,4 +1,4 @@
-using BepInEx.Unity.IL2CPP;
+using BepInEx.Bootstrap;
 using HarmonyLib;
 
 namespace DualFaceCover.Client;
@@ -16,7 +16,7 @@ internal static class LiveGearPreviewSupport
 
     public static void Enable()
     {
-        if (!IL2CPPChainloader.Instance.Plugins.TryGetValue(PluginGuid, out var info) || info.Instance == null)
+        if (!Chainloader.PluginInfos.TryGetValue(PluginGuid, out var info) || info.Instance == null)
         {
             return;
         }

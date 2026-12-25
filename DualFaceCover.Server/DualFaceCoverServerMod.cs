@@ -81,8 +81,6 @@ public sealed class DualFaceCoverServerMod : IOnLoad
                 },
                 Required = false,
                 MergeSlotWithChildren = true,
-                IsPlateSlot = false,
-                IsPatronSlot = false,
                 Prototype = protoId
             };
 

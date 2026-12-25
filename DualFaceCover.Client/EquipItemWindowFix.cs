@@ -3,7 +3,7 @@ using EFT;
 using EFT.InventoryLogic;
 using EFT.UI;
 using HarmonyLib;
-using SPTushonka.Reflection.Patching;
+using SPT.Reflection.Patching;
 using UnityEngine;
 
 namespace DualFaceCover.Client;
@@ -18,6 +18,8 @@ public sealed class EquipItemWindowShowPatch : ModulePatch
 {
     // Only touched on Unity's main thread.
     private static Slot? _renamed;
+
+    private static readonly FieldInfo SlotId = AccessTools.Field(typeof(Slot), "<ID>k__BackingField");
 
     protected override MethodBase GetTargetMethod()
     {
@@ -40,7 +42,7 @@ public sealed class EquipItemWindowShowPatch : ModulePatch
         if (slot != null && slot.ID == Plugin.FaceCover2SlotId)
         {
             _renamed = slot;
-            slot._ID_k__BackingField = nameof(EquipmentSlot.FaceCover);
+            SlotId.SetValue(slot, nameof(EquipmentSlot.FaceCover));
         }
     }
 
@@ -52,7 +54,7 @@ public sealed class EquipItemWindowShowPatch : ModulePatch
         if (slot != null)
         {
             _renamed = null;
-            slot._ID_k__BackingField = Plugin.FaceCover2SlotId;
+            SlotId.SetValue(slot, Plugin.FaceCover2SlotId);
         }
 
         return __exception;

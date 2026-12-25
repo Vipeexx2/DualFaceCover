@@ -140,7 +140,7 @@ internal static class MaskFitter
         var up = Vector3.Cross(outward, side);
         for (var i = 0; i < 12; i++)
         {
-            var (sin, cos) = MathF.SinCos(i * MathF.PI / 6f);
+            float sin = MathF.Sin(i * MathF.PI / 6f), cos = MathF.Cos(i * MathF.PI / 6f);
             var probe = point + (side * cos + up * sin) * CoverRadius * (i % 2 == 0 ? 1f : 0.5f);
             foreach (var mask in masks)
             {
@@ -280,12 +280,12 @@ internal static class MaskFitter
         public void Soften(float[] amount, float[] limit)
         {
             const float cell = 0.01f;
-            var peaks = new Dictionary<(int, int, int), List<int>>();
+            var peaks = new Dictionary<long, List<int>>();
             for (var i = 0; i < Count; i++)
             {
                 if (amount[i] > 0f)
                 {
-                    var key = Key(Home[i]);
+                    var key = Cells.Key(Cells.Index(Home[i].X, cell), Cells.Index(Home[i].Y, cell), Cells.Index(Home[i].Z, cell));
                     if (!peaks.TryGetValue(key, out var list))
                     {
                         peaks[key] = list = new List<int>();
@@ -303,24 +303,26 @@ internal static class MaskFitter
             var source = (float[])amount.Clone();
             for (var i = 0; i < Count; i++)
             {
-                var (x, y, z) = Key(Home[i]);
+                int x = Cells.Index(Home[i].X, cell), y = Cells.Index(Home[i].Y, cell), z = Cells.Index(Home[i].Z, cell);
                 for (var dx = -2; dx <= 2; dx++)
                 for (var dy = -2; dy <= 2; dy++)
                 for (var dz = -2; dz <= 2; dz++)
                 {
-                    if (!peaks.TryGetValue((x + dx, y + dy, z + dz), out var list))
+                    if (!peaks.TryGetValue(Cells.Key(x + dx, y + dy, z + dz), out var list))
                     {
                         continue;
                     }
 
                     foreach (var p in list)
                     {
-                        amount[i] = MathF.Max(amount[i], MathF.Min(limit[i], source[p] - Slope * Vector3.Distance(Home[i], Home[p])));
+                        var spread = source[p] - Slope * Vector3.Distance(Home[i], Home[p]);
+                        if (spread > amount[i])
+                        {
+                            amount[i] = MathF.Max(amount[i], MathF.Min(limit[i], spread));
+                        }
                     }
                 }
             }
-
-            static (int, int, int) Key(Vector3 p) => ((int)MathF.Floor(p.X / cell), (int)MathF.Floor(p.Y / cell), (int)MathF.Floor(p.Z / cell));
         }
 
         /// <summary>Raises dips between bumps to the height around them, so a smooth mask stays smooth. Never lowers anything.</summary>
@@ -399,11 +401,11 @@ internal static class MaskFitter
 
     private static int[] WeldGroups(Vector3[] points, out int count)
     {
-        var ids = new Dictionary<(int, int, int), int>();
+        var ids = new Dictionary<long, int>();
         var group = new int[points.Length];
         for (var i = 0; i < points.Length; i++)
         {
-            var key = ((int)MathF.Round(points[i].X * 20000f), (int)MathF.Round(points[i].Y * 20000f), (int)MathF.Round(points[i].Z * 20000f));
+            var key = Cells.Key((int)MathF.Round(points[i].X * 20000f), (int)MathF.Round(points[i].Y * 20000f), (int)MathF.Round(points[i].Z * 20000f));
             if (!ids.TryGetValue(key, out group[i]))
             {
                 ids[key] = group[i] = ids.Count;
@@ -420,34 +422,62 @@ internal static class MaskFitter
         return length > 1e-12f ? v / length : Vector3.Zero;
     }
 
+    /// <summary>
+    /// Cell numbers for spatial lookups. Packed into one number, because tuple keys and MathF.Floor are very slow in the
+    /// game's Mono runtime.
+    /// </summary>
+    private static class Cells
+    {
+        public static int Index(float value, float size) => Floor(value / size);
+
+        public static int Floor(float value)
+        {
+            var whole = (int)value;
+            return whole > value ? whole - 1 : whole;
+        }
+
+        /// <summary>Unique within a million cells either way.</summary>
+        public static long Key(int x, int y, int z) => ((long)(x + 0x100000) << 42) ^ ((long)(y + 0x100000) << 21) ^ (long)(z + 0x100000);
+    }
+
     /// <summary>Uniform grid for short ray casts against front-facing triangles.</summary>
     private sealed class TriangleGrid
     {
         private const float Cell = 0.01f;
 
-        private readonly Vector3[] _vertices;
-        private readonly int[] _triangles;
-        private readonly Dictionary<(int, int, int), List<int>> _cells = new();
+        private readonly Face[] _faces;
+        private readonly Dictionary<long, List<int>> _cells = new();
         private readonly int[] _stamp;
         private int _cast;
 
+        private struct Face
+        {
+            public Vector3 A, Edge1, Edge2, Normal;
+        }
+
         public TriangleGrid(Vector3[] vertices, int[] triangles)
         {
-            _vertices = vertices;
-            _triangles = triangles;
             _stamp = new int[triangles.Length / 3];
+            _faces = new Face[_stamp.Length];
             for (var t = 0; t < _stamp.Length; t++)
             {
                 Vector3 a = vertices[triangles[t * 3]], b = vertices[triangles[t * 3 + 1]], c = vertices[triangles[t * 3 + 2]];
-                ForCells(Vector3.Min(a, Vector3.Min(b, c)), Vector3.Max(a, Vector3.Max(b, c)), key =>
+                _faces[t] = new Face { A = a, Edge1 = b - a, Edge2 = c - a, Normal = Vector3.Cross(b - a, c - a) };
+
+                Vector3 min = Vector3.Min(a, Vector3.Min(b, c)) / Cell, max = Vector3.Max(a, Vector3.Max(b, c)) / Cell;
+                int toX = Cells.Floor(max.X), toY = Cells.Floor(max.Y), toZ = Cells.Floor(max.Z);
+                for (var x = Cells.Floor(min.X); x <= toX; x++)
+                for (var y = Cells.Floor(min.Y); y <= toY; y++)
+                for (var z = Cells.Floor(min.Z); z <= toZ; z++)
                 {
+                    var key = Cells.Key(x, y, z);
                     if (!_cells.TryGetValue(key, out var list))
                     {
                         _cells[key] = list = new List<int>();
                     }
 
                     list.Add(t);
-                });
+                }
             }
         }
 
@@ -457,32 +487,36 @@ internal static class MaskFitter
             _cast++;
             var best = length;
             var found = -1;
+            var anySide = !facing.HasValue;
+            var side = facing.GetValueOrDefault();
             var end = origin + direction * length;
-            var min = Vector3.Min(origin, end) / Cell;
-            var max = Vector3.Max(origin, end) / Cell;
-            for (var x = (int)MathF.Floor(min.X); x <= (int)MathF.Floor(max.X); x++)
-            for (var y = (int)MathF.Floor(min.Y); y <= (int)MathF.Floor(max.Y); y++)
-            for (var z = (int)MathF.Floor(min.Z); z <= (int)MathF.Floor(max.Z); z++)
+            Vector3 min = Vector3.Min(origin, end) / Cell, max = Vector3.Max(origin, end) / Cell;
+            int toX = Cells.Floor(max.X), toY = Cells.Floor(max.Y), toZ = Cells.Floor(max.Z);
+            for (var x = Cells.Floor(min.X); x <= toX; x++)
+            for (var y = Cells.Floor(min.Y); y <= toY; y++)
+            for (var z = Cells.Floor(min.Z); z <= toZ; z++)
             {
-                if (!_cells.TryGetValue((x, y, z), out var list))
+                if (!_cells.TryGetValue(Cells.Key(x, y, z), out var list))
                 {
                     continue;
                 }
 
-                foreach (var t in list)
+                for (var i = 0; i < list.Count; i++)
                 {
+                    var t = list[i];
                     if (_stamp[t] == _cast)
                     {
                         continue;
                     }
 
                     _stamp[t] = _cast;
-                    if (facing is { } side && Vector3.Dot(FaceNormal(t), side) <= 0f)
+                    ref readonly var face = ref _faces[t];
+                    if (!anySide && Vector3.Dot(face.Normal, side) <= 0f)
                     {
                         continue;
                     }
 
-                    var distance = Intersect(t, origin, direction);
+                    var distance = Intersect(face, origin, direction);
                     if (distance >= 0f && distance < best)
                     {
                         best = distance;
@@ -495,44 +529,25 @@ internal static class MaskFitter
             return found < 0 ? -1f : best;
         }
 
-        private Vector3 FaceNormal(int t)
+        private static float Intersect(in Face face, Vector3 origin, Vector3 direction)
         {
-            var a = _vertices[_triangles[t * 3]];
-            return Vector3.Cross(_vertices[_triangles[t * 3 + 1]] - a, _vertices[_triangles[t * 3 + 2]] - a);
-        }
-
-        private float Intersect(int t, Vector3 origin, Vector3 direction)
-        {
-            var a = _vertices[_triangles[t * 3]];
-            var e1 = _vertices[_triangles[t * 3 + 1]] - a;
-            var e2 = _vertices[_triangles[t * 3 + 2]] - a;
-            var p = Vector3.Cross(direction, e2);
-            var det = Vector3.Dot(e1, p);
+            var p = Vector3.Cross(direction, face.Edge2);
+            var det = Vector3.Dot(face.Edge1, p);
             if (MathF.Abs(det) < 1e-14f)
             {
                 return -1f;
             }
 
-            var s = (origin - a) / det;
+            var s = (origin - face.A) / det;
             var u = Vector3.Dot(s, p);
             if (u < 0f || u > 1f)
             {
                 return -1f;
             }
 
-            var q = Vector3.Cross(s, e1);
+            var q = Vector3.Cross(s, face.Edge1);
             var v = Vector3.Dot(direction, q);
-            return v < 0f || u + v > 1f ? -1f : Vector3.Dot(e2, q);
-        }
-
-        private static void ForCells(Vector3 min, Vector3 max, Action<(int, int, int)> action)
-        {
-            for (var x = (int)MathF.Floor(min.X / Cell); x <= (int)MathF.Floor(max.X / Cell); x++)
-            for (var y = (int)MathF.Floor(min.Y / Cell); y <= (int)MathF.Floor(max.Y / Cell); y++)
-            for (var z = (int)MathF.Floor(min.Z / Cell); z <= (int)MathF.Floor(max.Z / Cell); z++)
-            {
-                action((x, y, z));
-            }
+            return v < 0f || u + v > 1f ? -1f : Vector3.Dot(face.Edge2, q);
         }
     }
 }

@@ -7,8 +7,7 @@ using EFT.UI;
 using EFT.UI.DragAndDrop;
 using EFT.UI.Insurance;
 using HarmonyLib;
-using Il2CppInterop.Runtime.InteropTypes.Arrays;
-using SPTushonka.Reflection.Patching;
+using SPT.Reflection.Patching;
 using UnityEngine;
 
 namespace DualFaceCover.Client;
@@ -50,7 +49,7 @@ public sealed class InventoryEquipmentCtorPatch : ModulePatch
     private static bool _lockTaken;
 
     [ThreadStatic]
-    private static Il2CppReferenceArray<Slot>? _savedTemplateSlots;
+    private static Slot[]? _savedTemplateSlots;
 
     [ThreadStatic]
     private static Slot? _savedFaceCover2TemplateSlot;
@@ -98,7 +97,7 @@ public sealed class InventoryEquipmentCtorPatch : ModulePatch
             _savedTemplateSlots = origSlots;
             _savedFaceCover2TemplateSlot = origSlots[fc2Index];
 
-            var filtered = new Il2CppReferenceArray<Slot>(origSlots.Length - 1);
+            var filtered = new Slot[origSlots.Length - 1];
             var dst = 0;
             for (var i = 0; i < origSlots.Length; i++)
             {
@@ -130,7 +129,7 @@ public sealed class InventoryEquipmentCtorPatch : ModulePatch
                 var existingSlots = __instance.Slots;
                 var newSlot = new Slot(fc2TemplateSlot, __instance);
                 var baseLen = existingSlots?.Length ?? 0;
-                var combined = new Il2CppReferenceArray<Slot>(baseLen + 1);
+                var combined = new Slot[baseLen + 1];
                 for (var i = 0; i < baseLen; i++)
                 {
                     combined[i] = existingSlots![i];
@@ -187,11 +186,11 @@ public sealed class InventoryEquipmentCtorPatch : ModulePatch
     }
 }
 
-public sealed class EquipmentTabCreateSlotViewsPatch : ModulePatch
+public sealed class EquipmentTabAwakePatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod()
     {
-        return AccessTools.Method(typeof(EquipmentTab), nameof(EquipmentTab.CreateSlotViews));
+        return AccessTools.Method(typeof(EquipmentTab), nameof(EquipmentTab.Awake));
     }
 
     [PatchPostfix]
@@ -204,11 +203,11 @@ public sealed class EquipmentTabCreateSlotViewsPatch : ModulePatch
                 return;
             }
 
-            FaceCoverLayout.EnsureSplit(__instance.Pointer, __instance._faceCoverSlot);
+            FaceCoverLayout.EnsureSplit(__instance, __instance._faceCoverSlot);
         }
         catch (Exception ex)
         {
-            Plugin.LogSource.LogError($"EquipmentTabCreateSlotViewsPatch error: {ex}");
+            Plugin.LogSource.LogError($"EquipmentTabAwakePatch error: {ex}");
         }
     }
 }
@@ -247,7 +246,7 @@ public sealed class EquipmentTabShowPatch : ModulePatch
                 return;
             }
 
-            var extraView = FaceCoverLayout.EnsureSplit(__instance.Pointer, __instance._faceCoverSlot);
+            var extraView = FaceCoverLayout.EnsureSplit(__instance, __instance._faceCoverSlot);
             if (extraView == null)
             {
                 return;
@@ -258,7 +257,7 @@ public sealed class EquipmentTabShowPatch : ModulePatch
             {
                 Plugin.LogSource.LogWarning(
                     "Slot 'FaceCover2' was not found on InventoryEquipment. Make sure DualFaceCover.Server is installed and loaded!");
-                FaceCoverLayout.SetSecondSlotAvailable(__instance.Pointer, false);
+                FaceCoverLayout.SetSecondSlotAvailable(__instance, false);
                 return;
             }
 
@@ -267,7 +266,7 @@ public sealed class EquipmentTabShowPatch : ModulePatch
                 extraView.Close();
             }
 
-            FaceCoverLayout.SetSecondSlotAvailable(__instance.Pointer, true);
+            FaceCoverLayout.SetSecondSlotAvailable(__instance, true);
             extraView.Show(
                 fc2Slot,
                 equipmentContext,
@@ -301,7 +300,7 @@ public sealed class EquipmentTabHidePatch : ModulePatch
                 return;
             }
 
-            var extraView = FaceCoverLayout.GetSecondSlot(__instance.Pointer);
+            var extraView = FaceCoverLayout.GetSecondSlot(__instance);
             if (extraView != null)
             {
                 extraView.Close();
@@ -352,8 +351,8 @@ public sealed class SlotViewShowPatch : ModulePatch
 
 public sealed class PlayerBodyInitPatch : ModulePatch
 {
-    internal static readonly Dictionary<IntPtr, PlayerBody.SlotView> ExtraBodySlotViews = new();
-    internal static readonly HashSet<IntPtr> ExtraBodySlotViewPtrs = new();
+    internal static readonly Dictionary<PlayerBody, PlayerBody.SlotView> ExtraBodySlotViews = new();
+    internal static readonly HashSet<PlayerBody.SlotView> ExtraBodySlotViewSet = new();
 
     protected override MethodBase GetTargetMethod()
     {
@@ -368,7 +367,7 @@ public sealed class PlayerBodyInitPatch : ModulePatch
                 typeof(int),
                 typeof(EPlayerSide),
                 typeof(string),
-                typeof(Il2CppSystem.Collections.Generic.Dictionary<EquipmentSlot, Transform>),
+                typeof(Dictionary<EquipmentSlot, Transform>),
                 typeof(bool)
             });
     }
@@ -383,14 +382,14 @@ public sealed class PlayerBodyInitPatch : ModulePatch
                 return;
             }
 
-            if (ExtraBodySlotViews.TryGetValue(__instance.Pointer, out var prevView))
+            if (ExtraBodySlotViews.TryGetValue(__instance, out var prevView))
             {
                 if (prevView != null)
                 {
-                    ExtraBodySlotViewPtrs.Remove(prevView.Pointer);
+                    ExtraBodySlotViewSet.Remove(prevView);
                     try { prevView.Dispose(); } catch { /* ignore */ }
                 }
-                ExtraBodySlotViews.Remove(__instance.Pointer);
+                ExtraBodySlotViews.Remove(__instance);
             }
 
             var fc2Slot = SlotLookup.FindFaceCover2Slot(equipment);
@@ -415,10 +414,14 @@ public sealed class PlayerBodyInitPatch : ModulePatch
                 alternativeHolsterBone: null,
                 loadItemForce: false);
 
-            // Register first: LoadItem can create the model synchronously when its bundle is cached.
-            ExtraBodySlotViews[__instance.Pointer] = extraView;
-            ExtraBodySlotViewPtrs.Add(extraView.Pointer);
-            extraView.LoadItem();
+            // The constructor already starts loading the item. If its model was ready at once, it was created before
+            // the view was known here, so catch up on it.
+            ExtraBodySlotViews[__instance] = extraView;
+            ExtraBodySlotViewSet.Add(extraView);
+            if (extraView.Model != null)
+            {
+                PlayerBodySlotViewCreateAndParentPatch.OnExtraModelCreated(extraView, extraView.Model);
+            }
         }
         catch (Exception ex)
         {
@@ -447,31 +450,30 @@ public sealed class PlayerBodySlotViewCreateAndParentPatch : ModulePatch
                 return;
             }
 
-            if (!PlayerBodyInitPatch.ExtraBodySlotViewPtrs.Contains(__instance.Pointer))
+            if (!PlayerBodyInitPatch.ExtraBodySlotViewSet.Contains(__instance))
             {
                 ClippingFix.OnModelCreated(__instance);
                 return;
             }
 
-            var offsetZ = Plugin.Slot2OffsetZ.Value;
-            if (Mathf.Abs(offsetZ) > 0.0001f)
-            {
-                model.transform.localPosition += new Vector3(0f, 0f, offsetZ);
-            }
-
-            var body = __instance._playerBody;
-            if (body != null)
-            {
-                FirstPersonVisibility.Apply(body, __instance, body.PointOfView.Value);
-            }
-
-            GearVariants.Refresh(body);
-            ClippingFix.OnModelCreated(__instance);
+            OnExtraModelCreated(__instance, model);
         }
         catch (Exception ex)
         {
             Plugin.LogSource.LogError($"PlayerBodySlotViewCreateAndParentPatch error: {ex}");
         }
+    }
+
+    internal static void OnExtraModelCreated(PlayerBody.SlotView view, GameObject model)
+    {
+        var offsetZ = Plugin.Slot2OffsetZ.Value;
+        if (Mathf.Abs(offsetZ) > 0.0001f)
+        {
+            model.transform.localPosition += new Vector3(0f, 0f, offsetZ);
+        }
+
+        GearVariants.Refresh(view._playerBody);
+        ClippingFix.OnModelCreated(view);
     }
 }
 
@@ -530,12 +532,12 @@ public sealed class PlayerBodyDisposePatch : ModulePatch
             }
 
             ClippingFix.OnBodyDisposed(__instance);
-            if (PlayerBodyInitPatch.ExtraBodySlotViews.TryGetValue(__instance.Pointer, out var extraView))
+            if (PlayerBodyInitPatch.ExtraBodySlotViews.TryGetValue(__instance, out var extraView))
             {
-                PlayerBodyInitPatch.ExtraBodySlotViews.Remove(__instance.Pointer);
+                PlayerBodyInitPatch.ExtraBodySlotViews.Remove(__instance);
                 if (extraView != null)
                 {
-                    PlayerBodyInitPatch.ExtraBodySlotViewPtrs.Remove(extraView.Pointer);
+                    PlayerBodyInitPatch.ExtraBodySlotViewSet.Remove(extraView);
                     try { extraView.Dispose(); } catch { /* ignore */ }
                 }
             }

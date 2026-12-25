@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <!-- Your SPT folder. Override with: dotnet build -c Release -p:SptDir="D:\Games\SPT" -->
-    <SptDir Condition="'$(SptDir)' == ''">C:\SPT</SptDir>
+    <!-- Your SPT folder. Override with: dotnet build -c Release -p:SptDir="D:\Games\SPT 4.1" -->
+    <SptDir Condition="'$(SptDir)' == ''">C:\SPT 4.1.7</SptDir>
   </PropertyGroup>
 </Project>
