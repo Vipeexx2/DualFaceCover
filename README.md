@@ -4,9 +4,9 @@ A mod for SPT 5.0 that adds a second FACE COVER slot, so you can wear a mask and
 
 ## Features
 
-- Two stacked face cover slots, both shown on your character.
+- Two face cover slots, both shown on your gear.
 - Wear one mask together with one balaclava or shemagh, in either slot.
-- Clipping fix: the mask sits on top of the balaclava instead of the fabric poking through, and goggle straps go over both. Each combination is worked out once in the background.
+- No Clipping fix: the mask sits on top of the balaclava instead of the fabric poking through, and goggle straps go over both. Each combination is worked out once in the background.
 - Beards, mustaches and the pipe can't be combined with anything that covers them.
 - Optional setting to turn off every face cover restriction.
 
@@ -54,3 +54,4 @@ Made by Vipe_Exx2, with code written using AI tools (Google Antigravity and Clau
 ## License
 
 [MIT](LICENSE)
+
