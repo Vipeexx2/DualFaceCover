@@ -1,0 +1,6 @@
+{
+  // true = wear any two face covers together, and wear face covers with any helmet, headset or eyewear (Expect a LOT of clipping issues).
+  // false = the normal rules: one mask plus one balaclava or shemagh.
+  // Restart the server and the game after changing this.
+  "DisableAllRestrictions": false
+}
