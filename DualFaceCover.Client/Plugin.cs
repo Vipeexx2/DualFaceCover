@@ -6,8 +6,9 @@ using UnityEngine;
 
 namespace DualFaceCover.Client;
 
-[BepInPlugin("com.vipeexx2.dualfacecover", "Vipeexx2-DualFaceCover", "1.0.0")]
+[BepInPlugin("com.vipeexx2.dualfacecover", "Vipeexx2-DualFaceCover", "1.1.0")]
 [BepInDependency("com.sptushonka.core", "5.0.0")]
+[BepInDependency(LiveGearPreviewSupport.PluginGuid, BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BasePlugin
 {
     public const string FaceCover2SlotId = "FaceCover2";
@@ -57,6 +58,8 @@ public sealed class Plugin : BasePlugin
                 new CustomItemVariantPatch().Enable();
                 ClippingFix.Start(AddComponent<ClippingFixRunner>());
             }
+
+            LiveGearPreviewSupport.Enable();
 
             LogSource.LogInfo("DualFaceCover client plugin loaded successfully (SPT 5.0 / IL2CPP).");
         }

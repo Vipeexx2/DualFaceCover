@@ -9,6 +9,7 @@ A mod for SPT 5.0 that adds a second FACE COVER slot, so you can wear a mask and
 - No Clipping fix: the mask sits on top of the balaclava instead of the fabric poking through, and goggle straps go over both. Each combination is worked out once in the background.
 - Beards, mustaches and the pipe can't be combined with anything that covers them.
 - Optional setting to turn off every face cover restriction.
+- Works with Live Gear Preview (optional): both slots are stacked in its layouts.
 
 ## Installation
 

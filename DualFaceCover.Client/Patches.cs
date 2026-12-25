@@ -258,7 +258,7 @@ public sealed class EquipmentTabShowPatch : ModulePatch
             {
                 Plugin.LogSource.LogWarning(
                     "Slot 'FaceCover2' was not found on InventoryEquipment. Make sure DualFaceCover.Server is installed and loaded!");
-                extraView.gameObject.SetActive(false);
+                FaceCoverLayout.SetSecondSlotAvailable(__instance.Pointer, false);
                 return;
             }
 
@@ -267,7 +267,7 @@ public sealed class EquipmentTabShowPatch : ModulePatch
                 extraView.Close();
             }
 
-            extraView.gameObject.SetActive(true);
+            FaceCoverLayout.SetSecondSlotAvailable(__instance.Pointer, true);
             extraView.Show(
                 fc2Slot,
                 equipmentContext,
