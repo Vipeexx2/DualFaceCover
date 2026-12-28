@@ -6,8 +6,8 @@ using UnityEngine;
 
 namespace DualFaceCover.Client;
 
-[BepInPlugin("com.vipeexx2.dualfacecover", "Vipeexx2-DualFaceCover", "1.1.0")]
-[BepInDependency("com.sptushonka.core", "5.0.0")]
+[BepInPlugin("com.vipeexx2.dualfacecover", "Dual Face Cover", "1.1.1")]
+[BepInDependency("com.sptushonka.core", "^5.0.1")]
 [BepInDependency(LiveGearPreviewSupport.PluginGuid, BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BasePlugin
 {
