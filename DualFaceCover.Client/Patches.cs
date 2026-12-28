@@ -529,7 +529,6 @@ public sealed class PlayerBodyDisposePatch : ModulePatch
                 return;
             }
 
-            ClippingFix.OnBodyDisposed(__instance);
             if (PlayerBodyInitPatch.ExtraBodySlotViews.TryGetValue(__instance.Pointer, out var extraView))
             {
                 PlayerBodyInitPatch.ExtraBodySlotViews.Remove(__instance.Pointer);

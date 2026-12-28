@@ -33,7 +33,7 @@ public sealed class Plugin : BasePlugin
         EnableDual3DRender = Config.Bind("Visuals", "Enable Dual 3D Rendering", true, "Render the item equipped in FaceCover2 on the 3D character model.");
         Slot2OffsetZ = Config.Bind("Visuals", "Slot 2 Forward Offset (Z)", 0f, "Optional tiny forward/back offset in meters for the item in FaceCover2.");
 
-        FixClipping = Config.Bind("Visuals", "Fix Clipping", true, "Keep a balaclava or shemagh from poking through the mask worn over it. Needs a game restart.");
+        FixClipping = Config.Bind("Visuals", "Fix Clipping", true, "Keeps head gear worn together from poking through each other: balaclavas, masks, glasses, headsets and helmets. Needs a game restart.");
 
         try
         {
@@ -55,8 +55,8 @@ public sealed class Plugin : BasePlugin
             if (FixClipping.Value)
             {
                 new CustomItemSkinVariantPatch().Enable();
-                new CustomItemVariantPatch().Enable();
-                ClippingFix.Start(AddComponent<ClippingFixRunner>());
+                ClippingFix.Start();
+                AddComponent<ClippingFixRunner>();
             }
 
             LiveGearPreviewSupport.Enable();

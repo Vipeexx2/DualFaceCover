@@ -7,6 +7,11 @@
     <AssemblyName>DualFaceCover.Server</AssemblyName>
     <RootNamespace>DualFaceCover.Server</RootNamespace>
     <Version>1.1.1</Version>
+    <Authors>Vipe_Exx2</Authors>
+    <Product>Dual Face Cover</Product>
+    <AssemblyTitle>Dual Face Cover Server</AssemblyTitle>
+    <Description>Second FACE COVER slot for SPT (server mod)</Description>
+    <Copyright>Copyright (c) 2026 Vipe_Exx2, MIT License</Copyright>
     <PathMap>$(MSBuildProjectDirectory)=/DualFaceCover.Server</PathMap>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <OutputPath>bin\$(Configuration)\</OutputPath>
