@@ -6,7 +6,7 @@ A mod for SPT 4.1 that adds a second FACE COVER slot, so you can wear a mask and
 
 - Two face cover slots, both shown on your gear.
 - Wear one mask together with one balaclava or shemagh, in either slot.
-- No Clipping fix: the mask sits on top of the balaclava instead of the fabric poking through, and goggle straps go over both. Each combination is worked out once in the background.
+- Clipping fix for everything worn on the head: balaclavas, masks, glasses, headsets and helmets. Fabric stays under the gear, straps lie on top, and skin does not show through. Each combination is worked out once in the background. `Clipping Fix Speed` in the F12 menu sets how many processor cores may work on it, from 1 to 8. Expect bugs with more than 4.
 - Beards, mustaches and the pipe can't be combined with anything that covers them.
 - Optional setting to turn off every face cover restriction.
 - Works with Live Gear Preview (optional): both slots are stacked in its layouts.
@@ -33,9 +33,8 @@ Restart the server and the game after changing it.
 
 ## Known limits
 
-- The clipping fix only covers a balaclava or shemagh worn with a mask, plus goggle straps over that pair.
+- Masks with many loose parts, such as the one with dreadlocks, can still show small spots of the balaclava underneath.
 - Below the chin nothing is changed, so a collar can still sit over a mask there.
-- Welding goggles still disappear partly into bulky masks.
 
 ## Building
 

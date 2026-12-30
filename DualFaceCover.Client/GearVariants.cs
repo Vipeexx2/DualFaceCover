@@ -63,24 +63,67 @@ public sealed class ClippingRulesPatch : ModulePatch
     }
 }
 
-/// <summary>Rigid gear such as goggles may just have changed its shape.</summary>
-public sealed class CustomItemVariantPatch : ModulePatch
+public sealed class SlotViewDestroyModelPatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod()
     {
-        return AccessTools.Method(typeof(CustomItem), nameof(CustomItem.ProceedItemChanged));
+        return AccessTools.Method(typeof(PlayerBody.SlotView), nameof(PlayerBody.SlotView.DestroyCurrentModel));
     }
 
-    [PatchPostfix]
-    private static void Postfix(CustomItem __instance)
+    [PatchPrefix]
+    private static void Prefix(PlayerBody.SlotView __instance, out bool __state)
     {
+        // Empty slots are cleared too; those need no work afterwards.
+        __state = __instance._model != null;
         try
         {
-            ClippingFix.OnVariantChanged(__instance._meshFilter);
+            ClippingFix.OnModelRemoved(__instance);
         }
         catch (Exception ex)
         {
-            Plugin.LogSource.LogError($"CustomItemVariantPatch error: {ex}");
+            Plugin.LogSource.LogError($"SlotViewDestroyModelPatch error: {ex}");
+        }
+    }
+
+    [PatchPostfix]
+    private static void Postfix(PlayerBody.SlotView __instance, bool __state)
+    {
+        try
+        {
+            if (__state && PlayerBodyInitPatch.ExtraBodySlotViewSet.Contains(__instance))
+            {
+                GearVariants.Refresh(__instance._playerBody);
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.LogSource.LogError($"SlotViewDestroyModelPatch error: {ex}");
+        }
+    }
+}
+
+public sealed class CustomItemSkinVariantPatch : ModulePatch
+{
+    protected override MethodBase GetTargetMethod()
+    {
+        return AccessTools.Method(typeof(CustomItemSkin), nameof(CustomItemSkin.SetIsCustom));
+    }
+
+    /// <summary>
+    /// Removed gear can still be told about slot changes. The game doesn't check whether its renderer still exists and
+    /// throws, which fills the console with errors, so skip those.
+    /// </summary>
+    [PatchPrefix]
+    private static bool Prefix(CustomItemSkin __instance)
+    {
+        try
+        {
+            return __instance.SkinnedMeshRenderer != null;
+        }
+        catch
+        {
+            // Can't tell, so let the game handle it as usual.
+            return true;
         }
     }
 }
