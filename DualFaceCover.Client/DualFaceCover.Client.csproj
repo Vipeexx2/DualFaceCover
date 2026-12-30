@@ -7,7 +7,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>DualFaceCover.Client</AssemblyName>
     <RootNamespace>DualFaceCover.Client</RootNamespace>
-    <Version>1.1.1</Version>
+    <Version>2.0.0</Version>
     <Authors>Vipe_Exx2</Authors>
     <Product>Dual Face Cover</Product>
     <AssemblyTitle>Dual Face Cover Client</AssemblyTitle>

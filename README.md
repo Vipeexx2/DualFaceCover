@@ -6,11 +6,12 @@ A mod for SPT 5 (5.0.1 or newer) that adds a second FACE COVER slot, so you can 
 
 - Two face cover slots, both shown on your gear.
 - Wear one mask together with one balaclava or shemagh, in either slot.
-- Clipping fix for everything worn on the head: balaclavas, masks, glasses, headsets and helmets. Fabric stays under the gear, straps lie on top, and skin does not show through. Each combination is worked out once in the background.
+- Clipping fix for everything worn on the head: balaclavas, masks, glasses, headsets and helmets. Fabric stays under the gear, straps lie on top, and skin does not show through. Each combination is worked out once in the background. `Clipping Fix Speed` in the F12 menu sets how many processor cores may work on it, from 1 to 8. Expect bugs with more than 4.
 - Beards, mustaches and the pipe can't be combined with anything that covers them.
+- The pipe can be worn together with a beard. You can turn that off in the F12 menu.
 - Optional setting to turn off every face cover restriction.
 - Works with Live Gear Preview (optional): both slots are stacked in its layouts.
-- Works with Configurable Restrictions (optional): it has the same clipping fix and takes over while its own option is on.
+- Works with Configurable Restrictions (optional): it has the same clipping fix, and the `Fix Clipping` and speed settings of both mods change together.
 
 ## Installation
 
@@ -30,7 +31,7 @@ Updating replaces `config.json`, so back it up first if you changed it.
 
 Restart the server and the game after changing it.
 
-**Visuals:** `BepInEx/config/com.vipeexx2.dualfacecover.cfg` is created the first time the game starts. It holds the slot label and gap, and `Fix Clipping`.
+**Everything else:** press F12 in the game. You can turn off the pipe with beards there, and change the slot label, the slot gap and the visuals, including `Fix Clipping`. The settings are saved in `BepInEx/config/com.vipeexx2.dualfacecover.cfg`.
 
 ## Known limits
 

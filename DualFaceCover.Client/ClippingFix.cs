@@ -44,7 +44,8 @@ internal static class ClippingFix
 
     /// <summary>
     /// Called every frame. Configurable Restrictions has the same fix and switches this one off by skipping Refresh,
-    /// because two fixes on the same meshes would fight. Everything is put back as soon as that happens.
+    /// because two fixes on the same meshes would fight. Everything is put back as soon as that
+    /// happens, or when this mod's own switch is turned off.
     /// </summary>
     public static void Tick()
     {
@@ -54,7 +55,11 @@ internal static class ClippingFix
         }
 
         _refreshed = false;
-        Refresh();
+        if (Plugin.FixClipping.Value)
+        {
+            Refresh();
+        }
+
         if (!_refreshed)
         {
             foreach (var outfit in Outfits)
@@ -77,11 +82,21 @@ internal static class ClippingFix
         for (var tries = Outfits.Count; tries > 0; tries--)
         {
             _next = _next + 1 < Outfits.Count ? _next + 1 : 0;
-            if (now >= Outfits[_next].NextCheck)
+            var outfit = Outfits[_next];
+            if (now < outfit.NextCheck)
             {
-                Check(_next, now);
-                return;
+                continue;
             }
+
+            if (outfit.Hidden)
+            {
+                // Looked at often, so that the fix is there soon after the character appears. This costs next to nothing.
+                outfit.NextCheck = now + BusyInterval;
+                continue;
+            }
+
+            Check(_next, now);
+            return;
         }
     }
 
@@ -249,6 +264,8 @@ internal static class ClippingFix
         /// <summary>True while reshaped meshes may be on this character.</summary>
         public bool Touched { get; private set; }
 
+        public bool Hidden => Body != null && Items.Count > 0 && !Body.gameObject.activeInHierarchy;
+
         public Outfit(PlayerBody body)
         {
             Body = body;
@@ -264,6 +281,8 @@ internal static class ClippingFix
                     Items[i].Restore();
                     Items.RemoveAt(i);
                     _settled = false;
+                    // What is being worked out still includes this item.
+                    _work = null;
                     _toShow = null;
                     NextCheck = 0f;
                 }
@@ -282,11 +301,6 @@ internal static class ClippingFix
         /// <summary>Returns how long to wait until the next call.</summary>
         public float Check()
         {
-            if (!Body.gameObject.activeInHierarchy)
-            {
-                return UnseenInterval;
-            }
-
             // One item can't clip with anything, so there is nothing to follow.
             if (Items.Count < 2)
             {
@@ -380,7 +394,7 @@ internal static class ClippingFix
             var key = new StringBuilder();
             foreach (var item in worn)
             {
-                key.Append(item.IsHelmet ? 'H' : 'I').Append(item.IsFaceCover ? 'F' : ' ').Append(string.Join("|", item.Files));
+                key.Append(item.IsHelmet ? 'H' : 'I').Append(item.IsFaceCover ? 'F' : item.IsHeadset ? 'E' : ' ').Append(string.Join("|", item.Files));
                 foreach (var mesh in item.Meshes)
                 {
                     var m = mesh.ToHead;
@@ -478,6 +492,7 @@ internal static class ClippingFix
             {
                 Name = _slot.ToString(),
                 IsFaceCover = _slot == EquipmentSlot.FaceCover,
+                IsHeadset = _slot == EquipmentSlot.Earpiece,
                 IsHelmet = _slot == EquipmentSlot.Headwear && IsHelmet(item),
                 Files = paths.Distinct().Select(FileOf).ToArray(),
                 Meshes = Parts.Where(p => p.Active).Select(p => p.Describe()).ToList(),

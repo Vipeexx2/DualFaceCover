@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>DualFaceCover.Server</AssemblyName>
     <RootNamespace>DualFaceCover.Server</RootNamespace>
-    <Version>1.1.1</Version>
+    <Version>2.0.0</Version>
     <Authors>Vipe_Exx2</Authors>
     <Product>Dual Face Cover</Product>
     <AssemblyTitle>Dual Face Cover Server</AssemblyTitle>

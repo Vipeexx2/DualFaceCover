@@ -27,6 +27,7 @@ public sealed class WornItem
     public string Name = "";
     public bool IsHelmet;
     public bool IsFaceCover;
+    public bool IsHeadset;
     public string[] Files = Array.Empty<string>();
     public List<WornMesh> Meshes = new();
 }
@@ -47,6 +48,10 @@ public static class OutfitFitter
     private static readonly Dictionary<string, Lazy<List<MeshData>>> Files = new();
     private static readonly Queue<string> FileAges = new();
 
+    // The one used last is at the end.
+    private const int ShapesKept = 40;
+    private static readonly List<(MeshData Data, Matrix4x4 ToHead, Vector3[] Points, int[] Triangles)> Shapes = new();
+
     /// <summary>Returns the new shape of each mesh that has to change, and the names of meshes that were not found.</summary>
     public static Dictionary<WornMesh, FittedMesh> Fit(IReadOnlyList<WornItem> items, out List<string> missing)
     {
@@ -55,7 +60,13 @@ public static class OutfitFitter
         var placed = new List<(WornMesh Mesh, MeshData Data, LayerPart Part, Matrix4x4 ToHead)>();
         foreach (var item in items)
         {
-            var layer = new Layer { Name = item.Name, IsHelmet = item.IsHelmet, IsFaceCover = item.IsFaceCover };
+            // The pipe is made to stick through a mouth opening, any fitting would bend it.
+            if (item.Files.Any(f => f.Contains("facecover_pipe", StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            var layer = new Layer { Name = item.Name, IsHelmet = item.IsHelmet, IsFaceCover = item.IsFaceCover, IsHeadset = item.IsHeadset, IsBeard = item.IsFaceCover && item.Files.Any(IsHair), IsHeadWrap = item.IsFaceCover && item.Files.Any(IsHeadWrap) };
             foreach (var mesh in item.Meshes)
             {
                 var data = Find(item.Files, mesh);
@@ -71,14 +82,15 @@ public static class OutfitFitter
                 }
 
                 var toHead = (mesh.Bone >= 0 ? data.BindPoses[mesh.Bone] : Matrix4x4.Identity) * mesh.ToHead * HeadSpace.FromBone;
-                var points = Transform(data.Vertices, toHead);
+                var shape = Place(data, ref toHead);
+                var points = shape.Points;
                 // Lamp beams and the like are not something to tuck anything under.
                 if (points.Length == 0 || points.Any(p => !((p - DirectionMap.Center).Length() < LargestReach)))
                 {
                     continue;
                 }
 
-                var part = new LayerPart { Points = points, Triangles = data.SubMeshes.SelectMany(s => s).ToArray() };
+                var part = new LayerPart { Points = points, Triangles = shape.Triangles };
                 layer.Parts.Add(part);
                 placed.Add((mesh, data, part, toHead));
             }
@@ -102,6 +114,57 @@ public static class OutfitFitter
         }
 
         return result;
+    }
+
+    // "coldgear" is Cold Fear; the Smoke and Arena Cup Series balaclavas do not have the word in their file names.
+    private static readonly string[] HeadWraps = { "balaclava", "coldgear", "facecover_smoke", "shemagh" };
+
+    private static bool IsHeadWrap(string file) => HeadWraps.Any(name => file.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0);
+
+    private static bool IsHair(string file)
+    {
+        var name = Path.GetFileName(file);
+        return name.Contains("beard", StringComparison.OrdinalIgnoreCase) || name.Contains("mustache", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The same mesh at the same place gives the same points again, so that what was measured about them can be used again as well.
+    /// The position is replaced by the known one, which is less than a hair away.
+    /// </summary>
+    private static (Vector3[] Points, int[] Triangles) Place(MeshData data, ref Matrix4x4 toHead)
+    {
+        lock (Shapes)
+        {
+            for (var i = 0; i < Shapes.Count; i++)
+            {
+                var known = Shapes[i];
+                if (known.Data == data && Near(known.ToHead, toHead))
+                {
+                    Shapes.RemoveAt(i);
+                    Shapes.Add(known);
+                    toHead = known.ToHead;
+                    return (known.Points, known.Triangles);
+                }
+            }
+
+            var shape = (Data: data, ToHead: toHead, Points: Transform(data.Vertices, toHead), Triangles: data.SubMeshes.SelectMany(s => s).ToArray());
+            Shapes.Add(shape);
+            if (Shapes.Count > ShapesKept)
+            {
+                Shapes.RemoveAt(0);
+            }
+
+            return (shape.Points, shape.Triangles);
+        }
+    }
+
+    private static bool Near(Matrix4x4 a, Matrix4x4 b)
+    {
+        const float most = 0.0001f;
+        return MathF.Abs(a.M11 - b.M11) < most && MathF.Abs(a.M12 - b.M12) < most && MathF.Abs(a.M13 - b.M13) < most
+            && MathF.Abs(a.M21 - b.M21) < most && MathF.Abs(a.M22 - b.M22) < most && MathF.Abs(a.M23 - b.M23) < most
+            && MathF.Abs(a.M31 - b.M31) < most && MathF.Abs(a.M32 - b.M32) < most && MathF.Abs(a.M33 - b.M33) < most
+            && MathF.Abs(a.M41 - b.M41) < most && MathF.Abs(a.M42 - b.M42) < most && MathF.Abs(a.M43 - b.M43) < most;
     }
 
     private static Vector3[] Transform(Vector3[] points, Matrix4x4 matrix)

@@ -1,6 +1,7 @@
 #nullable enable annotations
 #nullable disable warnings
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 
 namespace DualFaceCover.Client.Clipping;
@@ -52,10 +53,32 @@ internal sealed class DirectionMap
 
     public DirectionMap(float value = 0f) => Array.Fill(Values, value);
 
-    public static int IndexOf(Vector3 direction)
+    public static int IndexOf(Vector3 direction) => IndexOf(direction.X, direction.Y, direction.Z);
+
+    // Plain numbers instead of vectors here and below: SPT 4's engine is many times slower with vectors, and these run millions of times.
+    // The direction may have any length.
+    public static int IndexOf(double x, double y, double z)
     {
-        var (u, v) = Fold(direction);
-        return Wrap((int)MathF.Floor(u), (int)MathF.Floor(v));
+        var ax = x < 0 ? -x : x;
+        var ay = y < 0 ? -y : y;
+        var scale = Size * 0.5 / (ax + ay + (z < 0 ? -z : z));
+        double u, v;
+        if (z >= 0f)
+        {
+            u = (Size * 0.5) + (x * scale);
+            v = (Size * 0.5) + (y * scale);
+        }
+        else
+        {
+            var across = (Size * 0.5) - (ay * scale);
+            var up = (Size * 0.5) - (ax * scale);
+            u = (Size * 0.5) + (x >= 0f ? across : -across);
+            v = (Size * 0.5) + (y >= 0f ? up : -up);
+        }
+
+        var column = (int)u;
+        var row = (int)v;
+        return column < Size && row < Size && u >= 0f && v >= 0f ? (row * Size) + column : Wrap((int)Math.Floor(u), (int)Math.Floor(v));
     }
 
     /// <summary>Blends the four nearest cells.</summary>
@@ -64,10 +87,17 @@ internal sealed class DirectionMap
         var (u, v) = Fold(direction);
         u -= 0.5f;
         v -= 0.5f;
-        var x = (int)MathF.Floor(u);
-        var y = (int)MathF.Floor(v);
+        // Never below -1, so this rounds down.
+        var x = (int)(u + 1f) - 1;
+        var y = (int)(v + 1f) - 1;
         var fx = u - x;
         var fy = v - y;
+        if (x >= 0 && y >= 0 && x < Size - 1 && y < Size - 1)
+        {
+            var cell = (y * Size) + x;
+            return (((Values[cell] * (1 - fx)) + (Values[cell + 1] * fx)) * (1 - fy)) + (((Values[cell + Size] * (1 - fx)) + (Values[cell + Size + 1] * fx)) * fy);
+        }
+
         var top = (Values[Wrap(x, y)] * (1 - fx)) + (Values[Wrap(x + 1, y)] * fx);
         var bottom = (Values[Wrap(x, y + 1)] * (1 - fx)) + (Values[Wrap(x + 1, y + 1)] * fx);
         return (top * (1 - fy)) + (bottom * fy);
@@ -76,36 +106,129 @@ internal sealed class DirectionMap
     /// <summary>Records how far a surface reaches in every direction it covers.</summary>
     public void AddSurface(Vector3[] points, int[] triangles)
     {
-        for (var t = 0; t + 2 < triangles.Length; t += 3)
+        double[] corners;
+        if (triangles.Length < points.Length)
         {
-            var a = points[triangles[t]] - Center;
-            var b = points[triangles[t + 1]] - Center;
-            var c = points[triangles[t + 2]] - Center;
-            var longest = MathF.Sqrt(MathF.Max((a - b).LengthSquared(), MathF.Max((b - c).LengthSquared(), (c - a).LengthSquared())));
-            var nearest = MathF.Max(0.03f, MathF.Min(a.Length(), MathF.Min(b.Length(), c.Length())));
-            var steps = Math.Clamp((int)MathF.Ceiling(longest / (nearest * 0.012f)), 1, 160);
+            // A small piece of a large item: only its own points are needed.
+            corners = new double[points.Length * 4];
+            foreach (var i in triangles)
+            {
+                Corner(points[i], corners, i * 4);
+            }
+        }
+        else
+        {
+            corners = Corners(points);
+        }
+
+        AddSurface(corners, triangles, 0, triangles.Length, null);
+    }
+
+    /// <summary>The corners as seen from the middle of the head: x, y, z and the distance.</summary>
+    public static double[] Corners(Vector3[] points)
+    {
+        var corners = new double[points.Length * 4];
+        for (var i = 0; i < points.Length; i++)
+        {
+            Corner(points[i], corners, i * 4);
+        }
+
+        return corners;
+    }
+
+    private static void Corner(Vector3 point, double[] corners, int at)
+    {
+        double x = point.X - Center.X, y = point.Y - Center.Y, z = point.Z - Center.Z;
+        corners[at] = x;
+        corners[at + 1] = y;
+        corners[at + 2] = z;
+        corners[at + 3] = Math.Sqrt((x * x) + (y * y) + (z * z));
+    }
+
+    /// <summary>The same for some of the triangles. Notes each cell that was still empty, if a list is given.</summary>
+    public void AddSurface(double[] corners, int[] triangles, int from, int to, List<int>? filled)
+    {
+        var values = Values;
+        for (var t = from; t + 2 < to; t += 3)
+        {
+            var (i0, i1, i2) = (triangles[t] * 4, triangles[t + 1] * 4, triangles[t + 2] * 4);
+            AddCorner(i0);
+            AddCorner(i1);
+            AddCorner(i2);
+            double ax = corners[i0], ay = corners[i0 + 1], az = corners[i0 + 2];
+            double bx = corners[i1] - ax, by = corners[i1 + 1] - ay, bz = corners[i1 + 2] - az;
+            double cx = corners[i2] - ax, cy = corners[i2 + 1] - ay, cz = corners[i2 + 2] - az;
+            double dx = cx - bx, dy = cy - by, dz = cz - bz;
+            var longest = (bx * bx) + (by * by) + (bz * bz);
+            var other = (cx * cx) + (cy * cy) + (cz * cz);
+            longest = other > longest ? other : longest;
+            other = (dx * dx) + (dy * dy) + (dz * dz);
+            longest = other > longest ? other : longest;
+            double r0 = corners[i0 + 3], r1 = corners[i1 + 3], r2 = corners[i2 + 3];
+            var nearest = r0 < r1 ? r0 : r1;
+            nearest = r2 < nearest ? r2 : nearest;
+            var spacing = (nearest > 0.03 ? nearest : 0.03) * 0.012;
+            if (longest <= spacing * spacing)
+            {
+                continue;
+            }
+
+            var steps = Math.Min((int)Math.Ceiling(Math.Sqrt(longest) / spacing), 160);
+            var step = 1.0 / steps;
             for (var i = 0; i <= steps; i++)
             {
+                var first = i * step;
+                double rowX = ax + (bx * first), rowY = ay + (by * first), rowZ = az + (bz * first);
                 for (var j = 0; j <= steps - i; j++)
                 {
-                    var p = a + ((b - a) * ((float)i / steps)) + ((c - a) * ((float)j / steps));
-                    var radius = p.Length();
-                    if (radius < 0.005f)
+                    var second = j * step;
+                    var x = rowX + (cx * second);
+                    var y = rowY + (cy * second);
+                    var z = rowZ + (cz * second);
+                    var squared = (x * x) + (y * y) + (z * z);
+                    if (squared < 0.005 * 0.005)
                     {
                         continue;
                     }
 
-                    var index = IndexOf(p / radius);
-                    if (radius > Values[index])
+                    var index = IndexOf(x, y, z);
+                    double known = values[index];
+                    if (squared > known * known)
                     {
-                        Values[index] = radius;
+                        if (known <= 0)
+                        {
+                            filled?.Add(index);
+                        }
+
+                        values[index] = (float)Math.Sqrt(squared);
                     }
                 }
             }
         }
+
+        void AddCorner(int i)
+        {
+            var length = corners[i + 3];
+            if (length < 0.005)
+            {
+                return;
+            }
+
+            var index = IndexOf(corners[i], corners[i + 1], corners[i + 2]);
+            if (length > values[index])
+            {
+                if (values[index] <= 0f)
+                {
+                    filled?.Add(index);
+                }
+
+                values[index] = (float)length;
+            }
+        }
     }
 
-    private static Vector3 Unfold(float u, float v)
+    private static Vector3 Unfold
+(float u, float v)
     {
         var d = new Vector3(u, v, 1f - MathF.Abs(u) - MathF.Abs(v));
         if (d.Z < 0f)
